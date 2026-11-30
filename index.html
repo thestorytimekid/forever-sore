@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FOREVER SORE</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#0d0707">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,500;0,600;0,700;0,800;1,700&family=Cormorant+Garamond&display=swap">
+<style>
+/* Layout: glass deck (cover, title, transport) left, live lyric scroll right.
+   Phones stack cover › lyrics › transport, and can fold the cover into a thumbnail. */
+:root {
+  --ink: #0d0707;
+  --hi: #ffffff;
+  --lo: rgba(255, 244, 240, 0.34);
+  --mute: rgba(255, 240, 234, 0.62);
+  --signal: #34b4f4;
+  --signal-rgb: 52 180 244;
+  --glass: rgba(255, 255, 255, 0.075);
+  --glass-strong: rgba(255, 255, 255, 0.13);
+  --edge: rgba(255, 255, 255, 0.16);
+  --shade: rgba(6, 2, 2, 0.66);
+  --f-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Hanken Grotesk", "Segoe UI", Roboto, sans-serif;
+  --f-title: "Cormorant Garamond", var(--f-ui);
+  --ease-spring: cubic-bezier(.34, 1.45, .64, 1);
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--ink);
+  color: var(--hi);
+  font-family: var(--f-ui);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* ---------- Atmosphere ---------- */
+/* Performance: the backdrop's blur and colour are baked into bg.jpg, so the moving layers carry
+   no CSS filter or blend mode and drift on the GPU alone. The bass pulse scales #bg as one layer. */
+.bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--ink); contain: strict; will-change: transform; }
+.blob {
+  position: absolute; left: 50%; top: 50%;
+  width: 150vmax; height: 150vmax; max-width: none;
+  object-fit: cover;
+  transform: translate3d(-50%, -50%, 0) rotate(0deg);
+  will-change: transform; backface-visibility: hidden;
+  animation: drift 90s linear infinite;
+}
+.blob.b {
+  width: 110vmax; height: 110vmax; left: 22%; top: 78%;
+  opacity: .4;
+  /* soft edge: a static mask, drawn once with the layer, not every frame */
+  -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 45%, transparent 100%);
+  animation-duration: 140s; animation-direction: reverse;
+}
+@media (pointer: coarse) { .blob.b { display: none; } }
+.veil {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 90% at 70% 10%, transparent 0%, var(--shade) 70%),
+    linear-gradient(180deg, rgba(0,0,0,.28), rgba(0,0,0,.5));
+  will-change: opacity;
+}
+.grain {
+  position: absolute; inset: 0; opacity: .06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@keyframes drift { to { transform: translate3d(-50%, -50%, 0) rotate(360deg); } }
+
+/* ---------- Liquid glass ---------- */
+.glass {
+  position: relative;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.28),
+    inset 0 -1px 0 rgba(255,255,255,.06),
+    0 24px 60px -18px rgba(0,0,0,.55);
+}
+.glass::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(120% 60% at 15% 0%, rgba(255,255,255,.16), transparent 55%);
+}
+
+/* ---------- App grid (phone first) ---------- */
+.app {
+  position: relative; z-index: 1;
+  box-sizing: border-box; height: 100%;
+  max-width: 1320px; margin: 0 auto;
+  padding-block: 14px 12px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "art art" "meta meta" "lyr lyr" "tr tr";
+  row-gap: 14px; column-gap: 12px;
+}
+.deck-glass { display: none; }
+
+.art { grid-area: art; margin: 0; justify-self: center; width: min(100%, 36dvh); view-transition-name: art; }
+.art img {
+  display: block; width: 100%; aspect-ratio: 1; object-fit: cover;
+  border-radius: 18px;
+  box-shadow: 0 26px 60px -14px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08), 0 0 70px -20px rgb(var(--signal-rgb) / .45);
+  transform: scale(.9);
+  transition: transform .8s var(--ease-spring), border-radius .4s;
+}
+.app.playing .art img { transform: scale(1); }
+
+.meta { grid-area: meta; display: flex; align-items: center; gap: 12px; min-width: 0; view-transition-name: meta; }
+.titles { flex: 1; min-width: 0; }
+.titles h1 {
+  margin: 0; font-family: var(--f-title); font-weight: 400;
+  font-size: 34px; line-height: 1.1; letter-spacing: .01em;
+  text-shadow: 0 2px 24px rgb(var(--signal-rgb) / .35);
+  /* long titles wrap to two lines instead of being cut off */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; text-wrap: balance;
+}
+.app.focus .titles h1 { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.titles p { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.titles p span { opacity: .5; margin: 0 4px; }
+
+.chip {
+  flex: none; border-radius: 999px; padding: 6px 12px;
+  font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--mute); white-space: nowrap;
+}
+.chip b { color: var(--signal); font-weight: 800; margin-right: 6px; }
+
+.icon-btn {
+  flex: none; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; padding: 0;
+  transition: transform .25s var(--ease-spring), background .25s;
+}
+.icon-btn:active { transform: scale(.9); }
+.icon-btn svg { width: 20px; height: 20px; position: relative; }
+.icon-btn[aria-pressed="true"] { background: var(--glass-strong); color: var(--signal); }
+
+/* ---------- Lyrics ---------- */
+.lyrics { grid-area: lyr; min-height: 0; position: relative; }
+.scroll {
+  position: relative; height: 100%; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 78%, transparent 100%);
+}
+.scroll::-webkit-scrollbar { display: none; }
+.spacer-top { height: 26%; }
+.spacer-bot { height: 62%; }
+
+.line {
+  display: block; width: 100%; box-sizing: border-box;
+  text-align: left; background: none; border: 0; margin: 0; cursor: pointer;
+  padding: .3em .42em; border-radius: 16px;
+  font-family: var(--f-ui); font-weight: 800;
+  font-size: clamp(23px, 6.2vw, 30px); line-height: 1.17; letter-spacing: -.022em;
+  color: var(--lo);
+  filter: blur(var(--b, 0px));
+  transform: scale(.965); transform-origin: left center;
+  transition: filter .6s var(--ease-out), color .4s, transform .6s var(--ease-out), background .25s;
+  text-wrap: balance;
+  backface-visibility: hidden;
+}
+.line:hover { background: rgba(255,255,255,.07); filter: none; }
+.line:focus-visible { outline: 2px solid rgba(255,255,255,.7); outline-offset: 2px; filter: none; }
+.line.spoken { font-style: italic; font-weight: 700; }
+.line.active { transform: scale(1); filter: none; }
+.line.active .w {
+  color: transparent;
+  background-image: linear-gradient(90deg, var(--hi) calc(var(--w, 0) * 1.14% - 14%), var(--lo) calc(var(--w, 0) * 1.14%));
+  -webkit-background-clip: text; background-clip: text;
+}
+.line .echo { font-size: .62em; font-weight: 700; margin-left: .4em; opacity: .55; letter-spacing: -.01em; }
+.line .echo + .echo { opacity: .3; }
+/* English translation under a line (row option "tr"); the EN button hides them all */
+.line .tr {
+  display: block; margin-top: .28em;
+  font-family: var(--f-ui); font-style: normal; font-weight: 600;
+  font-size: .56em; line-height: 1.3; letter-spacing: -.005em;
+  color: var(--lo); opacity: .9; text-wrap: pretty;
+}
+.line.active .tr { color: rgba(255,255,255,.78); }
+.app.no-tr .line .tr { display: none; }
+.tr-toggle { display: grid; font-size: 12px; font-weight: 800; letter-spacing: .04em; }
+.tr-toggle[hidden] { display: none; }
+
+.sec {
+  padding: 1.6em .9em .3em; margin: 0;
+  font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--mute); opacity: .75;
+  filter: blur(var(--b, 0px)); transition: filter .6s;
+}
+.gap {
+  display: flex; align-items: center; gap: 10px;
+  height: 0; opacity: 0; overflow: hidden; padding-left: .9em;
+  transition: height .5s var(--ease-out), opacity .5s;
+}
+.gap.active { height: 58px; opacity: 1; }
+.gap i {
+  width: 12px; height: 12px; border-radius: 50%; background: var(--hi);
+  opacity: calc(.22 + var(--d, 0) * .78);
+  animation: breathe 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+.gap i:nth-child(2) { animation-delay: .2s; }
+.gap i:nth-child(3) { animation-delay: .4s; }
+@keyframes breathe { 50% { transform: scale(1.25); } }
+.scroll.browsing .line, .scroll.browsing .sec { filter: none; }
+
+.back-live {
+  position: absolute; left: 50%; bottom: 8px; translate: -50% 0;
+  border-radius: 999px; padding: 8px 14px; cursor: pointer;
+  font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+}
+.back-live svg { width: 14px; height: 14px; position: relative; }
+.back-live span { position: relative; }
+
+/* ---------- Transport ---------- */
+.transport { grid-area: tr; border-radius: 28px; padding: 12px 16px 10px; }
+.seek { position: relative; }
+#seek {
+  -webkit-appearance: none; appearance: none; display: block;
+  width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer;
+  --fill: 0%;
+}
+#seek::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(255,255,255,.92) var(--fill), rgba(255,255,255,.2) var(--fill));
+}
+#seek::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 8px rgba(0,0,0,.45);
+  transform: scale(.0); transition: transform .2s var(--ease-spring);
+}
+#seek:hover::-webkit-slider-thumb, #seek:focus-visible::-webkit-slider-thumb, #seek:active::-webkit-slider-thumb { transform: scale(1); }
+#seek::-moz-range-track { height: 6px; border-radius: 6px; background: rgba(255,255,255,.2); }
+#seek::-moz-range-progress { height: 6px; border-radius: 6px; background: rgba(255,255,255,.92); }
+#seek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+#seek:focus-visible { outline: none; }
+@media (hover: none) { #seek::-webkit-slider-thumb { transform: scale(.8); } }
+
+.times {
+  display: flex; justify-content: space-between; margin-top: 2px;
+  font-size: 12px; font-weight: 600; color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.buttons { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.tbtn {
+  width: 46px; height: 46px; border: 0; border-radius: 50%; padding: 0; cursor: pointer;
+  display: grid; place-items: center; background: transparent; color: var(--hi);
+  transition: transform .25s var(--ease-spring), background .2s, color .2s;
+}
+.tbtn:hover { background: rgba(255,255,255,.08); }
+.tbtn:active { transform: scale(.88); }
+.tbtn:focus-visible, .icon-btn:focus-visible, .play:focus-visible, .back-live:focus-visible { outline: 2px solid rgba(255,255,255,.75); outline-offset: 3px; }
+.tbtn svg { width: 24px; height: 24px; }
+.tbtn.small svg { width: 20px; height: 20px; }
+.tbtn.on { color: var(--signal); }
+.play {
+  width: 70px; height: 70px; border-radius: 50%; cursor: pointer; padding: 0;
+  display: grid; place-items: center;
+  background: var(--glass-strong);
+  transition: transform .3s var(--ease-spring);
+}
+.play:active { transform: scale(.9); }
+.play svg { width: 30px; height: 30px; position: relative; }
+.play .i-pause, .app.playing .play .i-play { display: none; }
+.app.playing .play .i-pause { display: block; }
+.play .ring {
+  position: absolute; inset: -1px; border-radius: 50%; border: 2px solid transparent;
+  border-top-color: rgba(255,255,255,.85); opacity: 0; animation: spin 0.9s linear infinite;
+}
+.app.loading .play .ring { opacity: 1; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Phone: lyrics focus ---------- */
+.lyr-toggle { display: grid; }
+.app.focus { grid-template-areas: "art meta" "lyr lyr" "tr tr"; grid-template-rows: auto minmax(0, 1fr) auto; }
+.app.focus .art { width: 58px; justify-self: start; }
+.app.focus .art img { border-radius: 10px; transform: none; }
+.app.focus .titles h1 { font-size: 24px; }
+.app.focus .titles p { font-size: 13px; }
+
+@media (max-width: 380px) {
+  .chip { display: none; }
+  .play { width: 62px; height: 62px; }
+}
+
+/* ---------- Desktop ---------- */
+@media (min-width: 900px) {
+  .app {
+    grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto auto 1fr;
+    grid-template-areas: ". lyr" "art lyr" "meta lyr" "tr lyr" ". lyr";
+    column-gap: clamp(32px, 5vw, 80px); row-gap: 0;
+    padding-block: clamp(16px, 4vh, 44px);
+  }
+  .deck-glass { display: block; grid-column: 1; grid-row: 2 / 5; border-radius: 34px; }
+  .art, .meta, .transport { position: relative; z-index: 1; }
+  .art { width: min(100% - 48px, 52dvh); margin-top: 24px; justify-self: center; }
+  .meta { padding: 20px 24px 4px; flex-wrap: wrap; row-gap: 8px; }
+  .titles { flex: 1 1 auto; }
+  .titles h1 { font-size: 40px; }
+  .transport {
+    background: none; border: 0; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    padding: 8px 24px 20px;
+  }
+  .transport::before { display: none; }
+  .lyr-toggle { display: none; }
+  .line { font-size: clamp(26px, 2.75vw, 42px); }
+  .spacer-top { height: 34%; }
+}
+@media (min-width: 900px) and (max-height: 620px) {
+  .art { width: min(100% - 48px, 36dvh); }
+  .meta { padding-top: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob, .gap i, .play .ring { animation: none; }
+  .line, .art img, .gap, .sec { transition: none; }
+}
+/* this song: wide-tracked capitals, F O R E V E R  S O R E */
+.titles h1 { letter-spacing: .42em; margin-right: -.42em; }
+.titles h1 { word-spacing: .3em; }
+</style>
+
+<div class="bg" id="bg" aria-hidden="true">
+  <img class="blob a" src="bg.jpg" alt="">
+  <img class="blob b" src="bg.jpg" alt="">
+  <div class="veil"></div>
+  <div class="grain"></div>
+</div>
+
+<main class="app" id="app">
+  <div class="deck-glass glass" aria-hidden="true"></div>
+
+  <figure class="art">
+    <img id="cover" src="cover.jpg" alt="A hand in a white sleeve drifting underwater through glittering bubbles">
+  </figure>
+
+  <header class="meta">
+    <div class="titles">
+      <h1>FOREVER SORE</h1>
+      <p>Ishan</p>
+    </div>
+    <span class="chip glass" id="section" aria-live="polite"><b>●</b>The waves</span>
+    <button class="icon-btn glass tr-toggle" id="trBtn" type="button" aria-pressed="true" aria-label="Hide English translation" hidden>EN</button>
+    <button class="icon-btn glass lyr-toggle" id="focusBtn" type="button" aria-pressed="false" aria-label="Fold the cover and expand lyrics">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h10"/><path d="M17 19l2-3"/></svg>
+    </button>
+  </header>
+
+  <section class="lyrics" aria-label="Lyrics">
+    <div class="scroll" id="scroll"></div>
+    <button class="back-live glass" id="backLive" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+      <span>Back to the line</span>
+    </button>
+  </section>
+
+  <div class="transport glass">
+    <div class="seek">
+      <input type="range" id="seek" min="0" max="163.20" step="0.05" value="0" aria-label="Song position">
+      <div class="times"><span id="cur">0:00</span><span id="rem">-2:43</span></div>
+    </div>
+    <div class="buttons">
+      <button class="tbtn small" id="loopBtn" type="button" aria-pressed="false" aria-label="Repeat song">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>
+      </button>
+      <button class="tbtn" id="backBtn" type="button" aria-label="Back 10 seconds">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.5" font-size="7.5" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none" font-family="-apple-system, sans-serif">10</text></svg>
+      </button>
+      <button class="play glass" id="playBtn" type="button" aria-label="Play">
+        <span class="ring"></span>
+        <svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></svg>
+      </button>
+      <button class="tbtn" id="fwdBtn" type="button" aria-label="Forward 10 seconds">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.5" font-size="7.5" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none" font-family="-apple-system, sans-serif">10</text></svg>
+      </button>
+      <button class="tbtn small" id="muteBtn" type="button" aria-pressed="false" aria-label="Mute">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="cross" d="M16 9l6 6M22 9l-6 6" style="display:none"/></svg>
+      </button>
+    </div>
+  </div>
+</main>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+(() => {
+  const DURATION = 163.20;
+  const LEAD = 0.12; // light a line just before it's sung
+
+  // Each line: [start seconds, text, {e: end, sp: spoken, echo: [...]}] — timed to the vocal.
+  const SONG = [["sec", "The waves"], [2.35, "With no prior notice,"], [5.04, "The waves tried over and over"], [8.85, "To fill me with solemnity"], [11.5, "Proclaiming itself to be very witty"], ["sec", "Temptation"], [15.5, "I stared blankly with temptations impossible to bear"], [23.15, "The waves slapping me, Reminding me"], [25.7, "It’s not what she wants to hear", {"e": 28.78}], ["sec", "The horizon"], [31.65, "The horizon stretched beyond my sight,"], [34.4, "As the moments drifted through the air,"], [38.75, "I caught her laughing in the fading light,"], [41.74, "And wondered if she knew I was there."], ["sec", "Between the silence"], [45.5, "The evening bore thoughts I couldn’t share,"], [48.74, "Somewhere between the silence and the sea,"], [52.3, "I wished for moments that we couldn’t spare,"], [55.85, "And all the things that could perhaps never be."], ["sec", "Moonlight"], [59.98, "The moon, alone, indifferent to my plight,"], [67.35, "The tide grew cold beneath the evening sky,", {"e": 72.68}], [75.45, "I rehearsed a thousand words that night,"], [81.9, "Yet let each one dissolve before goodbye."], ["sec", "Guitar solo"], ["gap", 86.96, 118.3], ["sec", "Low tide"], [118.5, "And when the waves retreated from the shore,"], [125.9, "They took the little courage I had stored,"], [133.0, "I watched the sea, expecting something more,"], [140.5, "But some things leave you forever sore.", {"e": 145.3}], ["sec", "Outro"], ["gap", 145.4, 163.6]];
+
+  const $ = (id) => document.getElementById(id);
+  const app = $('app'), audio = $('audio'), scroll = $('scroll'), seek = $('seek');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---- Build the lyric sheet ----
+  const items = []; // timed things: lines and gaps, in order
+  const secs = [];  // section label elements with their first item index
+  let currentSec = 'Intro';
+  const top = document.createElement('div'); top.className = 'spacer-top'; scroll.append(top);
+
+  for (const row of SONG) {
+    if (row[0] === 'sec') {
+      currentSec = row[1];
+      const el = document.createElement('p'); el.className = 'sec'; el.textContent = row[1];
+      scroll.append(el); secs.push({ el, at: items.length });
+      continue;
+    }
+    if (row[0] === 'gap') {
+      const el = document.createElement('div'); el.className = 'gap'; el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<i></i><i></i><i></i>';
+      scroll.append(el);
+      items.push({ kind: 'gap', s: row[1], e: row[2], el, dots: [...el.children], sec: currentSec });
+      continue;
+    }
+    const [s, text, o = {}] = row;
+    const el = document.createElement('button');
+    el.type = 'button'; el.className = 'line' + (o.sp ? ' spoken' : '');
+    const words = text.split(' ').map((w) => {
+      const span = document.createElement('span'); span.className = 'w'; span.textContent = w;
+      return span;
+    });
+    words.forEach((w, i) => { el.append(w); if (i < words.length - 1) el.append(' '); });
+    (o.echo || []).forEach((t) => { const e = document.createElement('span'); e.className = 'echo'; e.textContent = t; el.append(e); });
+    if (o.tr) { const t = document.createElement('span'); t.className = 'tr'; t.lang = 'en'; t.textContent = o.tr; el.append(t); }
+    el.setAttribute("aria-label", `${text}${o.tr ? " (" + o.tr + ")" : ""} — jump to ${fmt(s)}`);
+    // weight each word by its length so the fill sweeps at singing pace
+    const weights = text.split(' ').map((w) => Math.max(2, w.replace(/[^\p{L}\p{N}]/gu, '').length));
+    const total = weights.reduce((a, b) => a + b, 0);
+    let acc = 0;
+    const spans = words.map((span, i) => { const a = acc / total; acc += weights[i]; return { span, a, b: acc / total }; });
+    const item = { kind: 'line', s, e: o.e, el, spans, sec: currentSec };
+    el.addEventListener('click', () => jumpTo(item.s));
+    scroll.append(el);
+    items.push(item);
+  }
+  const bot = document.createElement('div'); bot.className = 'spacer-bot'; scroll.append(bot);
+  // English toggle: only shown when the song has translations
+  if (SONG.some((r) => r[0] !== 'sec' && r[0] !== 'gap' && r[2] && r[2].tr)) {
+    const trBtn = document.getElementById('trBtn'); trBtn.hidden = false;
+    let trOn = true; try { trOn = localStorage.getItem('lp-tr') !== '0'; } catch (_) {}
+    const setTr = (on) => {
+      document.getElementById('app').classList.toggle('no-tr', !on);
+      trBtn.setAttribute('aria-pressed', on);
+      trBtn.setAttribute('aria-label', on ? 'Hide English translation' : 'Show English translation');
+      try { localStorage.setItem('lp-tr', on ? '1' : '0'); } catch (_) {}
+    };
+    setTr(trOn);
+    trBtn.addEventListener('click', () => { trOn = !trOn; setTr(trOn); });
+  }
+  items.forEach((it, i) => { if (it.e == null) it.e = i + 1 < items.length ? items[i + 1].s - 0.05 : DURATION; });
+  const lineRank = new Map(); let r = 0;
+  items.forEach((it) => lineRank.set(it, r++));
+
+  // ---- Helpers ----
+  function fmt(t) { t = Math.max(0, Math.floor(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const dur = () => (isFinite(audio.duration) && audio.duration > 0 ? audio.duration : DURATION);
+
+  // ---- Active line ----
+  let active = -1, browsing = false, browseTimer = 0, dragging = false;
+
+  function indexAt(t) {
+    let idx = 0;
+    for (let i = 0; i < items.length; i++) { if (items[i].s <= t) idx = i; else break; }
+    return idx;
+  }
+
+  function setActive(idx) {
+    lastSec = -1;
+    const prev = items[active];
+    if (prev) prev.el.classList.remove('active');
+    active = idx;
+    const cur = items[idx];
+    if (cur.spans) cur.spans.forEach((w) => { w.v = undefined; });
+    cur.el.classList.add('active');
+    const rank = lineRank.get(cur);
+    items.forEach((it) => {
+      if (it.kind !== 'line') return;
+      const d = Math.abs(lineRank.get(it) - rank);
+      it.el.style.setProperty('--b', `${Math.min(d * 0.55, 2.6).toFixed(2)}px`);
+      it.el.classList.toggle('past', lineRank.get(it) < rank);
+    });
+    secs.forEach((s) => {
+      const target = items[Math.min(s.at, items.length - 1)];
+      const d = Math.abs(lineRank.get(target) - rank);
+      s.el.style.setProperty('--b', `${Math.min(d * 0.55, 2.6).toFixed(2)}px`);
+    });
+    $('section').innerHTML = `<b>●</b>${cur.sec}`;
+    if (!browsing) centre(cur.el);
+  }
+
+  function centre(el, instant) {
+    const y = el.offsetTop - scroll.clientHeight * (innerWidth >= 900 ? 0.34 : 0.28);
+    scroll.scrollTo({ top: Math.max(0, y), behavior: instant || reduced ? 'auto' : 'smooth' });
+  }
+
+  function paint() {
+    const t = audio.currentTime + LEAD;
+    const idx = indexAt(t);
+    if (idx !== active) setActive(idx);
+    const it = items[idx];
+    const p = clamp((t - it.s) / Math.max(0.2, it.e - it.s));
+    // Performance: every write below is skipped when the value hasn't changed since the last frame,
+    // so the browser only restyles the one word that is filling.
+    if (it.kind === 'line') {
+      for (const w of it.spans) {
+        const v = (clamp((p - w.a) / (w.b - w.a)) * 100).toFixed(1);
+        if (w.v !== v) { w.v = v; w.span.style.setProperty('--w', v); }
+      }
+    } else {
+      it.dots.forEach((d, k) => {
+        const v = clamp(p * 3 - k).toFixed(2);
+        if (d._v !== v) { d._v = v; d.style.setProperty('--d', v); }
+      });
+    }
+    const now = audio.currentTime;
+    if (!dragging) {
+      const fill = ((now / dur()) * 100).toFixed(2);
+      if (fill !== lastFill) { lastFill = fill; seek.value = now; seek.style.setProperty('--fill', fill + '%'); }
+    }
+    const sec = Math.floor(now);
+    if (sec !== lastSec) { lastSec = sec; curEl.textContent = fmt(now); remEl.textContent = '-' + fmt(dur() - now); }
+    pulse();
+  }
+  let lastFill = '', lastSec = -1;
+  const curEl = $('cur'), remEl = $('rem');
+
+  let raf = 0;
+  function loop() { paint(); raf = requestAnimationFrame(loop); }
+
+  // ---- Bass pulse on the background (desktop only, same-origin audio only) ----
+  let actx = null, analyser = null, bins = null, beat = 0, lastBeat = '', graphTried = false;
+  const bgEl = $('bg'), veilEl = bgEl.querySelector('.veil');
+  function ensureGraph() {
+    if (graphTried) return;
+    graphTried = true;
+    try {
+      if (!matchMedia('(pointer: fine)').matches) return;
+      if (new URL(audio.currentSrc || audio.src, location.href).origin !== location.origin) return;
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = actx.createMediaElementSource(audio);
+      analyser = actx.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = 0.55;
+      src.connect(analyser); analyser.connect(actx.destination);
+      bins = new Uint8Array(analyser.frequencyBinCount);
+    } catch (e) { analyser = null; }
+  }
+  function pulse() {
+    if (!analyser || reduced) return;
+    analyser.getByteFrequencyData(bins);
+    let sum = 0; for (let i = 1; i <= 4; i++) sum += bins[i];
+    const level = clamp((sum / 4 / 255 - 0.55) / 0.4);
+    beat += (level - beat) * (level > beat ? 0.55 : 0.07);
+    const b = beat.toFixed(3);
+    if (b === lastBeat) return;
+    lastBeat = b;
+    // transform and opacity only: the compositor handles both without repainting anything
+    bgEl.style.transform = `scale(${(1 + beat * 0.07).toFixed(4)})`;
+    veilEl.style.opacity = (1 - beat * 0.3).toFixed(3);
+  }
+
+  // ---- Transport ----
+  async function play() {
+    if (!ready) { ready = true; audio.src = 'song.mp3'; app.classList.remove('loading'); } // tapped before the download finished: stream instead
+    ensureGraph();
+    if (actx && actx.state === 'suspended') actx.resume();
+    try { await audio.play(); } catch (e) { /* needs a tap first */ }
+  }
+  function toggle() { audio.paused ? play() : audio.pause(); }
+  function jumpTo(t) {
+    audio.currentTime = clamp(t, 0, dur() - 0.1);
+    endBrowse();
+    if (audio.paused) play(); else paint();
+  }
+
+  $('playBtn').addEventListener('click', toggle);
+  $('backBtn').addEventListener('click', () => { audio.currentTime = Math.max(0, audio.currentTime - 10); endBrowse(); paint(); });
+  $('fwdBtn').addEventListener('click', () => { audio.currentTime = Math.min(dur() - 0.1, audio.currentTime + 10); endBrowse(); paint(); });
+  $('loopBtn').addEventListener('click', (e) => {
+    audio.loop = !audio.loop;
+    e.currentTarget.setAttribute('aria-pressed', audio.loop); e.currentTarget.classList.toggle('on', audio.loop);
+  });
+  $('muteBtn').addEventListener('click', (e) => {
+    audio.muted = !audio.muted;
+    const b = e.currentTarget; b.setAttribute('aria-pressed', audio.muted); b.classList.toggle('on', audio.muted);
+    b.setAttribute('aria-label', audio.muted ? 'Unmute' : 'Mute');
+    b.querySelector('.wave').style.display = audio.muted ? 'none' : '';
+    b.querySelector('.cross').style.display = audio.muted ? '' : 'none';
+  });
+
+  seek.addEventListener('input', () => {
+    dragging = true;
+    seek.style.setProperty('--fill', `${(seek.value / dur()) * 100}%`);
+    $('cur').textContent = fmt(+seek.value);
+    $('rem').textContent = '-' + fmt(dur() - seek.value);
+  });
+  seek.addEventListener('change', () => { audio.currentTime = +seek.value; dragging = false; lastFill = ''; lastSec = -1; endBrowse(); paint(); });
+
+  audio.addEventListener('play', () => { app.classList.add('playing'); $('playBtn').setAttribute('aria-label', 'Pause'); cancelAnimationFrame(raf); loop(); setMediaState(); });
+  audio.addEventListener('pause', () => { app.classList.remove('playing'); $('playBtn').setAttribute('aria-label', 'Play'); cancelAnimationFrame(raf); paint(); setMediaState(); });
+  audio.addEventListener('waiting', () => app.classList.add('loading'));
+  audio.addEventListener('playing', () => app.classList.remove('loading'));
+  audio.addEventListener('canplay', () => app.classList.remove('loading'));
+  audio.addEventListener('seeked', paint);
+  audio.addEventListener('loadedmetadata', () => { seek.max = dur(); paint(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, textarea')) return;
+    if (e.code === 'Space') { e.preventDefault(); toggle(); }
+    else if (e.key === 'ArrowLeft') { audio.currentTime = Math.max(0, audio.currentTime - 5); paint(); }
+    else if (e.key === 'ArrowRight') { audio.currentTime = Math.min(dur() - 0.1, audio.currentTime + 5); paint(); }
+  });
+
+  // ---- Free scrolling: lyrics stop following for a moment, like Spotify ----
+  const backLive = $('backLive');
+  function startBrowse() {
+    browsing = true; scroll.classList.add('browsing');
+    backLive.hidden = audio.paused;
+    clearTimeout(browseTimer);
+    browseTimer = setTimeout(endBrowse, 3500);
+  }
+  function endBrowse() {
+    clearTimeout(browseTimer);
+    if (!browsing) return;
+    browsing = false; scroll.classList.remove('browsing'); backLive.hidden = true;
+    if (items[active]) centre(items[active].el);
+  }
+  scroll.addEventListener('wheel', startBrowse, { passive: true });
+  scroll.addEventListener('touchmove', startBrowse, { passive: true });
+  backLive.addEventListener('click', endBrowse);
+
+  // ---- Phone: fold the cover away for more lyrics ----
+  const focusBtn = $('focusBtn');
+  function setFocus(on, animate) {
+    const apply = () => {
+      app.classList.toggle('focus', on);
+      focusBtn.setAttribute('aria-pressed', on);
+      focusBtn.setAttribute('aria-label', on ? 'Show the cover' : 'Fold the cover and expand lyrics');
+    };
+    if (animate && document.startViewTransition && !reduced) document.startViewTransition(apply).finished.then(() => items[active] && centre(items[active].el, true));
+    else { apply(); requestAnimationFrame(() => items[active] && centre(items[active].el, true)); }
+    try { localStorage.setItem('lyric-player-focus', on ? '1' : '0'); } catch (e) {}
+  }
+  focusBtn.addEventListener('click', () => setFocus(!app.classList.contains('focus'), true));
+  try { if (localStorage.getItem('lyric-player-focus') === '1') setFocus(true, false); } catch (e) {}
+
+  // ---- Lock screen / headphone controls ----
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: "FOREVER SORE", artist: "Ishan", album: "FOREVER SORE",
+        artwork: [{ src: new URL('cover.jpg', location.href).href, sizes: '1000x1000', type: 'image/jpeg' }],
+      });
+      const ms = navigator.mediaSession;
+      ms.setActionHandler('play', play);
+      ms.setActionHandler('pause', () => audio.pause());
+      ms.setActionHandler('seekbackward', () => { audio.currentTime = Math.max(0, audio.currentTime - 10); });
+      ms.setActionHandler('seekforward', () => { audio.currentTime = Math.min(dur() - 0.1, audio.currentTime + 10); });
+      ms.setActionHandler('seekto', (d) => { audio.currentTime = d.seekTime; paint(); });
+    } catch (e) {}
+  }
+  function setMediaState() {
+    try {
+      navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
+      navigator.mediaSession.setPositionState({ duration: dur(), position: audio.currentTime, playbackRate: 1 });
+    } catch (e) {}
+  }
+
+  // ---- Load the song whole, so seeking works anywhere and the pulse stays same-origin ----
+  let ready = false;
+  fetch('song.mp3')
+    .then((r) => { if (!r.ok) throw 0; return r.blob(); })
+    .then((b) => { if (!ready) audio.src = URL.createObjectURL(b); })
+    .catch(() => { if (!ready) audio.src = 'song.mp3'; })
+    .finally(() => { ready = true; });
+
+  addEventListener('resize', () => { if (items[active] && !browsing) centre(items[active].el, true); });
+  paint();
+  requestAnimationFrame(() => items[active] && centre(items[active].el, true));
+})();
+</script>
